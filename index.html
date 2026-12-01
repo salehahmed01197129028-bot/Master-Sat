@@ -51,6 +51,7 @@ a{color:#39a9ff}
 </nav>
 
 <div class="container">
+
 <section>
 <h2>ابحث عن المنتج</h2>
 <input class="search" id="search" placeholder="اكتب اسم المنتج..." oninput="showProducts()">
@@ -72,6 +73,7 @@ a{color:#39a9ff}
 
 <section class="box">
 <h2>دخول المدير</h2>
+
 <div id="loginArea">
 <input id="email" type="email" placeholder="البريد الإلكتروني للمدير">
 <input id="password" type="password" placeholder="كلمة المرور">
@@ -83,6 +85,7 @@ a{color:#39a9ff}
 <h2>لوحة التحكم - إضافة منتج</h2>
 <input id="productName" placeholder="اسم المنتج">
 <input id="productPrice" type="number" placeholder="السعر بالجنيه">
+
 <select id="productCategory">
 <option value="رسيفرات">رسيفرات</option>
 <option value="شاشات">شاشات</option>
@@ -90,13 +93,18 @@ a{color:#39a9ff}
 <option value="اشتراكات">اشتراكات</option>
 <option value="إكسسوارات">إكسسوارات</option>
 </select>
+
 <textarea id="productDescription" placeholder="وصف المنتج"></textarea>
+
 <label>صورة المنتج:</label>
 <input id="productImage" type="file" accept="image/*">
+
 <button onclick="saveProduct()">حفظ المنتج</button>
 <button onclick="clearForm()">منتج جديد</button>
 <button onclick="logout()">تسجيل الخروج</button>
+
 <p id="adminMessage" class="small"></p>
+
 <h2>إدارة المنتجات</h2>
 <div id="manageProducts"></div>
 </div>
@@ -185,12 +193,17 @@ async function login(){
   const password = document.getElementById("password").value;
   const msg = document.getElementById("loginMessage");
 
+  if(!email || !password){
+    msg.textContent="اكتب البريد الإلكتروني وكلمة المرور.";
+    return;
+  }
+
   msg.textContent="جاري تسجيل الدخول...";
 
   const {data,error} = await db.auth.signInWithPassword({email,password});
 
   if(error){
-    msg.textContent="بيانات الدخول غير صحيحة أو حدث خطأ: "+error.message;
+    msg.textContent="خطأ تسجيل الدخول: "+error.message;
     return;
   }
 
@@ -200,22 +213,27 @@ async function login(){
     .eq("user_id",data.user.id)
     .maybeSingle();
 
-  if(adminError || !admin){
-    await db.auth.signOut();
-    msg.textContent="هذا الحساب غير مسجل كمدير.";
+  if(adminError){
+    msg.textContent="خطأ الصلاحيات: "+adminError.message;
+    return;
+  }
+
+  if(!admin){
+    msg.textContent="المستخدم غير موجود. رقم الحساب: "+data.user.id;
     return;
   }
 
   document.getElementById("loginArea").classList.add("hidden");
   document.getElementById("adminArea").classList.remove("hidden");
   msg.textContent="";
-  showManageProducts();
+  await loadProducts();
 }
 
 async function logout(){
   await db.auth.signOut();
   document.getElementById("adminArea").classList.add("hidden");
   document.getElementById("loginArea").classList.remove("hidden");
+  document.getElementById("loginMessage").textContent="تم تسجيل الخروج.";
 }
 
 async function saveProduct(){
@@ -226,7 +244,7 @@ async function saveProduct(){
   const description = document.getElementById("productDescription").value.trim();
   const file = document.getElementById("productImage").files[0];
 
-  if(!name || !price || price<0){
+  if(!name || !Number.isFinite(price) || price<0){
     msg.textContent="اكتب اسم المنتج والسعر بشكل صحيح.";
     return;
   }
@@ -340,15 +358,30 @@ async function deleteProduct(id){
 
 loadProducts();
 
-db.auth.getSession().then(async ({data})=>{
+db.auth.getSession().then(async ({data,error})=>{
+  if(error){
+    console.error("Session error:",error);
+    return;
+  }
+
   if(data.session){
     const userId=data.session.user.id;
-    const {data:admin}=await db.from("admins")
-      .select("user_id").eq("user_id",userId).maybeSingle();
+
+    const {data:admin,error:adminError}=await db.from("admins")
+      .select("user_id")
+      .eq("user_id",userId)
+      .maybeSingle();
+
+    if(adminError){
+      document.getElementById("loginMessage").textContent=
+        "خطأ التحقق من المدير: "+adminError.message;
+      return;
+    }
 
     if(admin){
       document.getElementById("loginArea").classList.add("hidden");
       document.getElementById("adminArea").classList.remove("hidden");
+      await loadProducts();
     }
   }
 });
