@@ -12,4 +12,346 @@ header{background:#102747;padding:22px 15px;text-align:center;border-bottom:3px 
 header h1{margin:0;color:#39a9ff;font-size:30px}
 header p{color:#c5d9ee}
 nav{display:flex;justify-content:center;flex-wrap:wrap;gap:10px;padding:15px;background:#0b1d35}
-button,.btn{border
+button,.btn{border:0;border-radius:8px;padding:11px 17px;background:#168cff;color:white;font-weight:bold;cursor:pointer}
+button:hover,.btn:hover{background:#0066c9}
+.container{max-width:1100px;margin:auto;padding:18px}
+.search{width:100%;padding:14px;border-radius:9px;border:1px solid #345;background:#102747;color:white;font-size:16px;margin:12px 0}
+h2{color:#39a9ff}
+.products{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+.card{background:#102747;border:1px solid #24486d;border-radius:12px;overflow:hidden;text-align:center;padding-bottom:15px}
+.card img{width:100%;height:190px;object-fit:contain;background:#fff}
+.card h3{padding:0 10px}
+.card p{color:#c5d9ee;padding:0 10px}
+.price{color:#ffcf45;font-size:21px;font-weight:bold}
+.card button{margin:5px}
+section{margin:25px 0}
+.box{background:#102747;padding:18px;border-radius:12px;margin:15px 0}
+input,textarea,select{width:100%;padding:12px;margin:7px 0;border-radius:7px;border:1px solid #345;background:#071426;color:white}
+textarea{min-height:80px}
+.hidden{display:none}
+footer{text-align:center;padding:25px;background:#102747;color:#c5d9ee;margin-top:35px}
+a{color:#39a9ff}
+.small{font-size:13px;color:#b9cde1}
+</style>
+</head>
+<body>
+
+<header>
+<h1>MASTER SAT</h1>
+<p>عالم السات والتكنولوجيا بين إيديك</p>
+</header>
+
+<nav>
+<button onclick="filterProducts('الكل')">كل المنتجات</button>
+<button onclick="filterProducts('رسيفرات')">الرسيفرات</button>
+<button onclick="filterProducts('شاشات')">الشاشات</button>
+<button onclick="filterProducts('مستلزمات السات')">مستلزمات السات</button>
+<button onclick="filterProducts('اشتراكات')">الاشتراكات</button>
+<button onclick="filterProducts('إكسسوارات')">الإكسسوارات</button>
+</nav>
+
+<div class="container">
+<section>
+<h2>ابحث عن المنتج</h2>
+<input class="search" id="search" placeholder="اكتب اسم المنتج..." oninput="showProducts()">
+</section>
+
+<section>
+<h2>منتجات MASTER SAT</h2>
+<div id="products" class="products">
+<p>جاري تحميل المنتجات...</p>
+</div>
+</section>
+
+<section class="box">
+<h2>تواصل معنا</h2>
+<p>للطلب والاستفسار تواصل معنا عبر واتساب.</p>
+<a class="btn" href="https://wa.me/201097129028" target="_blank">واتساب 01097129028</a>
+<a class="btn" href="https://wa.me/201210432713" target="_blank">واتساب 01210432713</a>
+</section>
+
+<section class="box">
+<h2>دخول المدير</h2>
+<div id="loginArea">
+<input id="email" type="email" placeholder="البريد الإلكتروني للمدير">
+<input id="password" type="password" placeholder="كلمة المرور">
+<button onclick="login()">تسجيل الدخول</button>
+<p id="loginMessage" class="small"></p>
+</div>
+
+<div id="adminArea" class="hidden">
+<h2>لوحة التحكم - إضافة منتج</h2>
+<input id="productName" placeholder="اسم المنتج">
+<input id="productPrice" type="number" placeholder="السعر بالجنيه">
+<select id="productCategory">
+<option value="رسيفرات">رسيفرات</option>
+<option value="شاشات">شاشات</option>
+<option value="مستلزمات السات">مستلزمات السات</option>
+<option value="اشتراكات">اشتراكات</option>
+<option value="إكسسوارات">إكسسوارات</option>
+</select>
+<textarea id="productDescription" placeholder="وصف المنتج"></textarea>
+<label>صورة المنتج:</label>
+<input id="productImage" type="file" accept="image/*">
+<button onclick="saveProduct()">حفظ المنتج</button>
+<button onclick="clearForm()">منتج جديد</button>
+<button onclick="logout()">تسجيل الخروج</button>
+<p id="adminMessage" class="small"></p>
+<h2>إدارة المنتجات</h2>
+<div id="manageProducts"></div>
+</div>
+</section>
+</div>
+
+<footer>
+<p>MASTER SAT - عالم السات والتكنولوجيا</p>
+<p>جميع الحقوق محفوظة</p>
+</footer>
+
+<script>
+const SUPABASE_URL = "https://vnlhvaozcswtxpwrpqiq.supabase.co";
+const SUPABASE_KEY = "sb_publishable_rOuR4zpLj6KYN2v4QFCE0g_yLuNEINA";
+
+const db = window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+let allProducts = [];
+let currentCategory = "الكل";
+let editingId = null;
+
+async function loadProducts(){
+  const {data,error} = await db.from("products")
+    .select("*")
+    .eq("is_active",true)
+    .order("created_at",{ascending:false});
+
+  if(error){
+    document.getElementById("products").innerHTML =
+      "<p>تعذر تحميل المنتجات. راجع إعدادات قاعدة البيانات.</p>";
+    console.error(error);
+    return;
+  }
+
+  allProducts = data || [];
+  showProducts();
+  showManageProducts();
+}
+
+function filterProducts(category){
+  currentCategory = category;
+  showProducts();
+}
+
+function showProducts(){
+  const search = document.getElementById("search").value.trim().toLowerCase();
+
+  const list = allProducts.filter(p=>{
+    const matchesCategory = currentCategory==="الكل" || p.category===currentCategory;
+    const matchesSearch = (p.name || "").toLowerCase().includes(search);
+    return matchesCategory && matchesSearch;
+  });
+
+  const area = document.getElementById("products");
+
+  if(!list.length){
+    area.innerHTML="<p>لا توجد منتجات حاليًا.</p>";
+    return;
+  }
+
+  area.innerHTML = list.map(p=>`
+    <div class="card">
+      ${p.image_url ? `<img src="${escapeHtml(p.image_url)}" alt="">` : ""}
+      <h3>${escapeHtml(p.name)}</h3>
+      <p>${escapeHtml(p.description || "")}</p>
+      <div class="price">${Number(p.price || 0).toLocaleString("ar-EG")} جنيه</div>
+      <button onclick="orderProduct('${encodeURIComponent(p.name)}')">اطلب عبر واتساب</button>
+    </div>
+  `).join("");
+}
+
+function escapeHtml(value){
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  })[char]);
+}
+
+function orderProduct(name){
+  const product = decodeURIComponent(name);
+  const message = encodeURIComponent("السلام عليكم، أريد الاستفسار عن المنتج: "+product);
+  window.open("https://wa.me/201097129028?text="+message,"_blank");
+}
+
+async function login(){
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
+  const msg = document.getElementById("loginMessage");
+
+  msg.textContent="جاري تسجيل الدخول...";
+
+  const {data,error} = await db.auth.signInWithPassword({email,password});
+
+  if(error){
+    msg.textContent="بيانات الدخول غير صحيحة أو حدث خطأ: "+error.message;
+    return;
+  }
+
+  const {data:admin,error:adminError} = await db
+    .from("admins")
+    .select("user_id")
+    .eq("user_id",data.user.id)
+    .maybeSingle();
+
+  if(adminError || !admin){
+    await db.auth.signOut();
+    msg.textContent="هذا الحساب غير مسجل كمدير.";
+    return;
+  }
+
+  document.getElementById("loginArea").classList.add("hidden");
+  document.getElementById("adminArea").classList.remove("hidden");
+  msg.textContent="";
+  showManageProducts();
+}
+
+async function logout(){
+  await db.auth.signOut();
+  document.getElementById("adminArea").classList.add("hidden");
+  document.getElementById("loginArea").classList.remove("hidden");
+}
+
+async function saveProduct(){
+  const msg = document.getElementById("adminMessage");
+  const name = document.getElementById("productName").value.trim();
+  const price = Number(document.getElementById("productPrice").value);
+  const category = document.getElementById("productCategory").value;
+  const description = document.getElementById("productDescription").value.trim();
+  const file = document.getElementById("productImage").files[0];
+
+  if(!name || !price || price<0){
+    msg.textContent="اكتب اسم المنتج والسعر بشكل صحيح.";
+    return;
+  }
+
+  msg.textContent="جاري حفظ المنتج...";
+
+  let image_url = null;
+
+  if(file){
+    const ext = file.name.split(".").pop().toLowerCase();
+    const fileName = Date.now()+"-"+Math.random().toString(36).slice(2)+"."+ext;
+
+    const {error:uploadError} = await db.storage
+      .from("products")
+      .upload(fileName,file);
+
+    if(uploadError){
+      msg.textContent="تعذر رفع الصورة: "+uploadError.message;
+      return;
+    }
+
+    const {data:urlData} = db.storage.from("products").getPublicUrl(fileName);
+    image_url = urlData.publicUrl;
+  }
+
+  const product = {
+    name,
+    price,
+    category,
+    description,
+    is_active:true
+  };
+
+  if(image_url) product.image_url = image_url;
+
+  let result;
+
+  if(editingId){
+    result = await db.from("products").update(product).eq("id",editingId);
+  }else{
+    result = await db.from("products").insert(product);
+  }
+
+  if(result.error){
+    msg.textContent="حدث خطأ أثناء الحفظ: "+result.error.message;
+    return;
+  }
+
+  msg.textContent="تم حفظ المنتج بنجاح.";
+  clearForm();
+  await loadProducts();
+}
+
+function clearForm(){
+  editingId = null;
+  document.getElementById("productName").value="";
+  document.getElementById("productPrice").value="";
+  document.getElementById("productDescription").value="";
+  document.getElementById("productImage").value="";
+}
+
+function showManageProducts(){
+  const area = document.getElementById("manageProducts");
+  if(!area) return;
+
+  if(!allProducts.length){
+    area.innerHTML="<p>لا توجد منتجات لإدارتها.</p>";
+    return;
+  }
+
+  area.innerHTML = allProducts.map(p=>`
+    <div class="box">
+      <b>${escapeHtml(p.name)}</b>
+      <p>${Number(p.price || 0)} جنيه</p>
+      <button onclick="editProduct('${p.id}')">تعديل</button>
+      <button onclick="deleteProduct('${p.id}')">حذف</button>
+    </div>
+  `).join("");
+}
+
+async function editProduct(id){
+  const {data,error} = await db.from("products").select("*").eq("id",id).single();
+
+  if(error || !data){
+    alert("تعذر تحميل بيانات المنتج.");
+    return;
+  }
+
+  editingId = id;
+  document.getElementById("productName").value=data.name || "";
+  document.getElementById("productPrice").value=data.price || "";
+  document.getElementById("productCategory").value=data.category || "رسيفرات";
+  document.getElementById("productDescription").value=data.description || "";
+  document.getElementById("adminMessage").textContent="أنت تعدل منتجًا موجودًا. اختر صورة جديدة إذا أردت تغييرها.";
+  window.scrollTo({top:document.getElementById("adminArea").offsetTop,behavior:"smooth"});
+}
+
+async function deleteProduct(id){
+  if(!confirm("هل أنت متأكد من حذف المنتج؟")) return;
+
+  const {error} = await db.from("products").delete().eq("id",id);
+
+  if(error){
+    alert("تعذر الحذف: "+error.message);
+    return;
+  }
+
+  alert("تم حذف المنتج.");
+  await loadProducts();
+}
+
+loadProducts();
+
+db.auth.getSession().then(async ({data})=>{
+  if(data.session){
+    const userId=data.session.user.id;
+    const {data:admin}=await db.from("admins")
+      .select("user_id").eq("user_id",userId).maybeSingle();
+
+    if(admin){
+      document.getElementById("loginArea").classList.add("hidden");
+      document.getElementById("adminArea").classList.remove("hidden");
+    }
+  }
+});
+</script>
+</body>
+</html>
